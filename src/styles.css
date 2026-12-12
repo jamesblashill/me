@@ -706,3 +706,45 @@ textarea {
   padding: 12px 14px;
   font-size: 0.9rem;
 }
+
+/* Drag to reorder */
+.sortable {
+  position: relative;
+}
+.sortable > li {
+  background: var(--bg);
+}
+.sortable.dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sortable .lifted {
+  position: relative;
+  z-index: 2;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  border-bottom-color: transparent;
+}
+.handle {
+  width: 36px;
+  height: 44px;
+  margin-left: -8px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.dragging .handle {
+  cursor: grabbing;
+}
+.handle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}

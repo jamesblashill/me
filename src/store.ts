@@ -43,10 +43,15 @@ export function getState() {
 
 export function useStore(): State {
   const [, force] = useState(0);
+  const seen = state;
   useEffect(() => {
     const l = () => force((n) => n + 1);
     listeners.add(l);
-    return () => listeners.delete(l);
+    // State may have changed between render and this effect (e.g. a fast initial load).
+    if (state !== seen) l();
+    return () => {
+      listeners.delete(l);
+    };
   }, []);
   return state;
 }

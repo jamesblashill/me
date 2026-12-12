@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Agg, CheckIn, Item, ItemType } from './db';
 import { uid } from './db';
 import { deleteItem, importData, reorderItems, saveItem, updateSettings, useStore, type Theme } from './store';
@@ -102,13 +102,66 @@ function Items() {
   const archived = items.filter((i) => i.archived);
   const ideas = SUGGESTIONS.filter((s) => !items.some((i) => i.name.toLowerCase() === s.name.toLowerCase()));
 
+  // Drag to reorder. `order` holds the live order while a drag is in progress.
+  const listRef = useRef<HTMLUListElement>(null);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [drag, setDrag] = useState<{ id: string; grab: number; y: number } | null>(null);
+  const byId = new Map(active.map((i) => [i.id, i]));
+  const shown = (order ?? active.map((i) => i.id)).map((id) => byId.get(id)).filter((i): i is Item => !!i);
+
+  const commit = (ids: string[]) => reorderItems([...ids, ...archived.map((i) => i.id)]);
+
   const move = (id: string, dir: -1 | 1) => {
     const ids = active.map((i) => i.id);
     const at = ids.indexOf(id);
     const to = at + dir;
     if (to < 0 || to >= ids.length) return;
     [ids[at], ids[to]] = [ids[to], ids[at]];
-    reorderItems([...ids, ...archived.map((i) => i.id)]);
+    commit(ids);
+  };
+
+  const rowEl = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-id="${id}"]`);
+
+  const onDown = (e: PointerEvent, id: string) => {
+    const row = rowEl(id);
+    const list = listRef.current;
+    if (!row || !list) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const top = row.getBoundingClientRect().top;
+    setOrder(active.map((i) => i.id));
+    setDrag({ id, grab: e.clientY - top, y: e.clientY });
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (!drag || !order || !listRef.current) return;
+    const listTop = listRef.current.getBoundingClientRect().top;
+    const row = rowEl(drag.id)!;
+    const mid = e.clientY - drag.grab - listTop + row.offsetHeight / 2;
+    // Find the slot whose midpoint the dragged row's middle has passed.
+    const others = order.filter((x) => x !== drag.id);
+    let idx = 0;
+    for (const oid of others) {
+      const o = rowEl(oid);
+      if (o && mid > o.offsetTop + o.offsetHeight / 2) idx++;
+    }
+    const next = [...others.slice(0, idx), drag.id, ...others.slice(idx)];
+    if (next.join() !== order.join()) setOrder(next);
+    setDrag({ ...drag, y: e.clientY });
+  };
+
+  const onUp = () => {
+    if (order && order.join() !== active.map((i) => i.id).join()) commit(order);
+    setDrag(null);
+    setOrder(null);
+  };
+
+  const dragOffset = (id: string) => {
+    if (!drag || drag.id !== id || !listRef.current) return 0;
+    const row = rowEl(id);
+    if (!row) return 0;
+    const listTop = listRef.current.getBoundingClientRect().top;
+    return drag.y - drag.grab - listTop - row.offsetTop;
   };
 
   const remove = async (item: Item) => {
@@ -137,14 +190,40 @@ function Items() {
           </div>
         </div>
       )}
-      <ul class="list">
-        {active.map((item, idx) =>
+      <ul class={`list sortable${drag ? ' dragging' : ''}`} ref={listRef}>
+        {shown.map((item, idx) =>
           editing === item.id ? (
             <li key={item.id}>
               <ItemEditor item={item} onDone={() => setEditing(null)} />
             </li>
           ) : (
-            <li key={item.id} class="row">
+            <li
+              key={item.id}
+              data-id={item.id}
+              class={`row${drag?.id === item.id ? ' lifted' : ''}`}
+              style={drag?.id === item.id ? { transform: `translateY(${dragOffset(item.id)}px)` } : undefined}
+            >
+              <button
+                class="handle"
+                aria-label={`Reorder ${item.name}. Drag, or use arrow keys.`}
+                onPointerDown={(e) => onDown(e, item.id)}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp' && idx > 0) {
+                    e.preventDefault();
+                    move(item.id, -1);
+                  } else if (e.key === 'ArrowDown' && idx < shown.length - 1) {
+                    e.preventDefault();
+                    move(item.id, 1);
+                  }
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+                </svg>
+              </button>
               <div class="grow">
                 <strong>{item.name}</strong>
                 <span class="muted">
@@ -152,12 +231,6 @@ function Items() {
                   {item.unit ? ` · ${item.unit}` : ''}
                 </span>
               </div>
-              <button class="icon" aria-label="Move up" disabled={idx === 0} onClick={() => move(item.id, -1)}>
-                ↑
-              </button>
-              <button class="icon" aria-label="Move down" disabled={idx === active.length - 1} onClick={() => move(item.id, 1)}>
-                ↓
-              </button>
               <button class="link" onClick={() => setEditing(item.id)}>
                 Edit
               </button>
