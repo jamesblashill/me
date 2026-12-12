@@ -290,10 +290,6 @@ textarea {
   padding-left: 0;
   color: var(--text-2);
 }
-.saved {
-  color: var(--ok);
-  font-weight: 500;
-}
 .field {
   padding: 14px 0;
   border-bottom: 1px solid var(--border);

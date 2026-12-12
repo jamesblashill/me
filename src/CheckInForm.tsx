@@ -95,7 +95,6 @@ export function CheckInForm({ editId }: { editId?: string }) {
   const [values, setValues] = useState<Record<string, Value>>(existing?.values ?? {});
   const [at, setAt] = useState<number | null>(existing?.at ?? null);
   const [editTime, setEditTime] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   // Show active items, plus archived ones that already have a value in this check-in.
   const shown = useMemo(
@@ -127,7 +126,6 @@ export function CheckInForm({ editId }: { editId?: string }) {
   const filled = Object.keys(values).length > 0;
 
   const set = (id: string, v: Value | undefined) => {
-    setSaved(false);
     setValues((prev) => {
       const next = { ...prev };
       if (v === undefined) delete next[id];
@@ -142,15 +140,7 @@ export function CheckInForm({ editId }: { editId?: string }) {
     const c: CheckIn = { id: existing?.id ?? uid(), at: at ?? Date.now(), values };
     await saveCheckin(c);
     notifyCheckin(c.at);
-    if (existing) {
-      navigate('/history');
-      return;
-    }
-    setValues({});
-    setAt(null);
-    setEditTime(false);
-    setSaved(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate('/history');
   };
 
   const remove = async () => {
@@ -178,7 +168,6 @@ export function CheckInForm({ editId }: { editId?: string }) {
             Now · change time
           </button>
         )}
-        {saved && <span class="saved" role="status">Saved ✓</span>}
       </header>
 
       {shown.map((item) => (
